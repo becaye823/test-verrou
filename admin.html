@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Console Propriétaire - Gestion des Licences</title>
+  <style>
+    body { font-family: system-ui, sans-serif; background: #0f172a; color: #f8fafc; max-width: 700px; margin: 40px auto; padding: 20px; }
+    .card { background: #1e293b; padding: 20px; border-radius: 10px; margin-bottom: 20px; }
+    input { padding: 10px; border-radius: 6px; border: 1px solid #334155; background: #0f172a; color: white; width: 65%; }
+    button { padding: 10px 16px; border-radius: 6px; border: none; cursor: pointer; font-weight: bold; }
+    .btn-add { background: #10b981; color: white; }
+    .btn-del { background: #ef4444; color: white; padding: 6px 12px; }
+    ul { list-style: none; padding: 0; }
+    li { display: flex; justify-content: space-between; align-items: center; padding: 10px; border-bottom: 1px solid #334155; gap: 10px; }
+    li span { word-break: break-all; }
+  </style>
+</head>
+<body>
+
+  <h1>🛡️ Contrôle des Licences Web</h1>
+
+  <div class="card">
+    <label for="adminPass">Mot de passe administrateur :</label><br><br>
+    <input type="password" id="adminPass" placeholder="Entrez votre mot de passe Render" autocomplete="current-password">
+    <button class="btn-add" onclick="chargerUrls()">Connexion</button>
+  </div>
+
+  <div class="card">
+    <h3>Autoriser une nouvelle URL</h3>
+    <input type="url" id="nouvelleUrl" placeholder="https://github.io">
+    <button class="btn-add" onclick="ajouterUrl()">Autoriser</button>
+  </div>
+
+  <div class="card">
+    <h3>Pages actuellement protégées et actives</h3>
+    <ul id="listeUrls"><li>Connectez-vous pour voir la liste...</li></ul>
+  </div>
+
+<script>
+  const SERVEUR_URL = "https://serveur-licences-pro.onrender.com/";
+
+  function getHeaders() {
+    return {
+      "Content-Type": "application/json",
+      "x-admin-pass": document.getElementById("adminPass").value
+    };
+  }
+
+  async function appeler(chemin, options = {}) {
+    try {
+      const res = await fetch(`${SERVEUR_URL}${chemin}`, { headers: getHeaders(), ...options });
+      if (!res.ok) {
+        alert("Erreur (" + res.status + ") : mot de passe incorrect ou URL invalide.");
+        return null;
+      }
+      const data = await res.json();
+      return data.urls;
+    } catch (e) {
+      alert("Serveur inaccessible ou en cours de réveil.");
+      return null;
+    }
+  }
+
+  async function chargerUrls() {
+    const urls = await appeler('/admin/urls');
+    if (urls) afficherListe(urls);
+  }
+
+  async function ajouterUrl() {
+    const champ = document.getElementById("nouvelleUrl");
+    const url = champ.value.trim();
+    if (!url) return;
+    const urls = await appeler('/admin/ajouter', { method: "POST", body: JSON.stringify({ url }) });
+    if (urls) {
+      champ.value = "";
+      afficherListe(urls);
+    }
+  }
+
+  async function supprimerUrl(url) {
+    if (!confirm("Couper immédiatement l'accès pour : " + url + " ?")) return;
+    const urls = await appeler('/admin/supprimer', { method: "POST", body: JSON.stringify({ url }) });
+    if (urls) afficherListe(urls);
+  }
+
+  function afficherListe(urls) {
+    const ul = document.getElementById("listeUrls");
+    ul.replaceChildren();
+
+    if (!urls.length) {
+      const li = document.createElement("li");
+      li.textContent = "Aucune URL autorisée.";
+      ul.append(li);
+      return;
+    }
+
+    urls.forEach((u) => {
+      const li = document.createElement("li");
+      const span = document.createElement("span");
+      span.textContent = "✅ " + u;
+
+      const btn = document.createElement("button");
+      btn.className = "btn-del";
+      btn.textContent = "Révoquer";
+      btn.addEventListener("click", () => supprimerUrl(u));
+
+      li.append(span, btn);
+      ul.append(li);
+    });
+  }
+</script>
+</body>
+</html>
