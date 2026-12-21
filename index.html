@@ -4,92 +4,10 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Page Test Protégée</title>
-  <script>
-  (async function () {
-    const SERVEUR_LICENCE = "https://serveur-licences-pro.onrender.com/api/verifier-licence";
-    const DELAI_MAX_MS = 60000; // le serveur gratuit peut mettre ~50 s à se réveiller
-
-    // Clé publique Ed25519 (la clé privée correspondante est dans SIGNING_PRIVATE_KEY sur Render)
-    const CLE_PUBLIQUE_PEM = `-----BEGIN PUBLIC KEY-----
-MCowBQYDK2VwAyEARgUkZdCVr5AwtOKb//YjaGlAZ69oA1yDcfhHh4qPrGE=
------END PUBLIC KEY-----`;
-
-    // 1. Masquage immédiat de la page + message d'attente
-    const masque = document.createElement('style');
-    masque.id = 'verrou-licence';
-    masque.textContent = 'html { visibility: hidden !important; }';
-    document.head.appendChild(masque);
-
-    const attente = document.createElement('div');
-    attente.id = 'verrou-attente';
-    attente.style.cssText =
-      'visibility:visible;position:fixed;inset:0;z-index:2147483647;display:flex;' +
-      'align-items:center;justify-content:center;background:#0f172a;color:#f8fafc;' +
-      'font-family:system-ui,sans-serif;text-align:center;padding:20px;';
-    attente.textContent = 'Vérification de la licence… (cela peut prendre une minute si le serveur se réveille)';
-    document.documentElement.appendChild(attente);
-
-    // 2. Écran de blocage (textes constants uniquement)
-    function bloquerPage(raison) {
-      document.open();
-      document.write(
-        '<!DOCTYPE html><html><head><meta charset="utf-8"><title>Accès suspendu</title></head>' +
-        '<body style="margin:0;height:100vh;display:flex;align-items:center;justify-content:center;' +
-        'background:#0f172a;color:#f8fafc;font-family:system-ui,sans-serif;text-align:center;">' +
-        '<div><h1>🔒 Licence invalide ou suspendue</h1><p style="color:#94a3b8;">' + raison + '</p></div>' +
-        '</body></html>'
-      );
-      document.close();
-    }
-
-    // 3. Vérification de la signature Ed25519
-    async function verifierSignatureEd25519(payload, signatureBase64, pem) {
-      const b64 = pem.replace(/-----(BEGIN|END) PUBLIC KEY-----|\s+/g, '');
-      const der = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
-      const cle = await crypto.subtle.importKey('spki', der, { name: 'Ed25519' }, false, ['verify']);
-      const sig = Uint8Array.from(atob(signatureBase64), c => c.charCodeAt(0));
-      const data = new TextEncoder().encode(JSON.stringify(payload));
-      return await crypto.subtle.verify('Ed25519', cle, sig, data);
-    }
-
-    // 4. Appel au serveur et contrôle de l'autorisation
-    try {
-      const ctrl = new AbortController();
-      const minuteur = setTimeout(() => ctrl.abort(), DELAI_MAX_MS);
-      let rep;
-      try {
-        rep = await fetch(SERVEUR_LICENCE, { cache: 'no-store', signal: ctrl.signal });
-      } finally {
-        clearTimeout(minuteur);
-      }
-
-      if (rep.status === 403) return bloquerPage("Ce domaine n'est pas autorisé.");
-      if (!rep.ok) return bloquerPage("Le serveur de licences est momentanément indisponible. Réessayez dans un instant.");
-
-      const { autorise, payload, signature } = await rep.json();
-      if (!autorise || !payload || !signature) return bloquerPage("Réponse serveur invalide.");
-
-      const signatureValide = await verifierSignatureEd25519(payload, signature, CLE_PUBLIQUE_PEM);
-      if (!signatureValide) return bloquerPage("Signature cryptographique invalide.");
-
-      if (payload.domaine !== window.location.origin || Date.now() > payload.expireA) {
-        return bloquerPage("Jeton expiré ou domaine non concordant.");
-      }
-
-      // Autorisation validée : on libère l'affichage
-      const m = document.getElementById('verrou-licence');
-      if (m) m.remove();
-      const a = document.getElementById('verrou-attente');
-      if (a) a.remove();
-
-    } catch (e) {
-      bloquerPage("Impossible de joindre le serveur de licences.");
-    }
-  })();
-  </script>
+  <script src="verrou.js"></script>
 </head>
 <body style="font-family:sans-serif;text-align:center;padding:50px;">
   <h1>✅ Félicitations ! Cette page est déverrouillée et autorisée.</h1>
-  <p>Le contrôle cryptographique Ed25519 a validé ce domaine.</p>
+  <p>Le contrôle de licence a validé ce site.</p>
 </body>
 </html>
